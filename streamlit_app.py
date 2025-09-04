@@ -1,56 +1,54 @@
+import openai
 import streamlit as st
 from openai import OpenAI
+import os
 
-# Show title and description.
-st.title("💬 Chatbot")
-st.write(
-    "This is a simple chatbot that uses OpenAI's GPT-3.5 model to generate responses. "
-    "To use this app, you need to provide an OpenAI API key, which you can get [here](https://platform.openai.com/account/api-keys). "
-    "You can also learn how to build this app step by step by [following our tutorial](https://docs.streamlit.io/develop/tutorials/llms/build-conversational-apps)."
-)
+st.title("ChatGPT와 대화 챗봇")
 
-# Ask user for their OpenAI API key via `st.text_input`.
-# Alternatively, you can store the API key in `./.streamlit/secrets.toml` and access it
-# via `st.secrets`, see https://docs.streamlit.io/develop/concepts/connections/secrets-management
-openai_api_key = st.text_input("OpenAI API Key", type="password")
+st.sidebar.title("설정")
+openai_api_key = st.sidebar.text_input("OpenAI 키를 입력하세요", type="password")
+
 if not openai_api_key:
-    st.info("Please add your OpenAI API key to continue.", icon="🗝️")
-else:
+    st.sidebar.warning("OpenAI 키를 입력해주세요.")
+    st.stop()
 
-    # Create an OpenAI client.
-    client = OpenAI(api_key=openai_api_key)
+client = OpenAI(api_key=openai_api_key)
 
-    # Create a session state variable to store the chat messages. This ensures that the
-    # messages persist across reruns.
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
+if "messages" not in st.session_state:
+    st.session_state.messages = [  
+        {"role": "system", 
+         "content": "반드시 한국어,영어,일본어로 제공."
+          "당신은 여행에 관한 질문에 답하는 챗봇입니다. "
+          "만약에 여행 외에 질문에 대해서는 답변하지 마세요."
+          "너가 잘 모르는 내용은 만들어서 답변하지 마렴. 환각증세를 철저하게 없애 주세요."
+          "여행지 추천, 준비물, 문화, 음식 등 다양한 주제에 대해 친절하게 안내하는 챗봇입니다."
+        }  
+    ]
 
-    # Display the existing chat messages via `st.chat_message`.
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
 
-    # Create a chat input field to allow the user to enter a message. This will display
-    # automatically at the bottom of the page.
-    if prompt := st.chat_input("What is up?"):
 
-        # Store and display the current prompt.
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
+# 사용자 입력
+user_input = st.text_input("사용자: ", key="user_input")
 
-        # Generate a response using the OpenAI API.
-        stream = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": m["role"], "content": m["content"]}
-                for m in st.session_state.messages
-            ],
-            stream=True,
-        )
+if st.button("전송") and user_input:
+    st.session_state.messages.append({"role": "user", "content": user_input})
 
-        # Stream the response to the chat using `st.write_stream`, then store it in 
-        # session state.
-        with st.chat_message("assistant"):
-            response = st.write_stream(stream)
-        st.session_state.messages.append({"role": "assistant", "content": response})
+    # OpenAI API 호출
+    response = client.chat.completions.create (
+        model = "gpt-4o-mini",
+        messages = st.session_state.messages
+    )
+
+    # OpenAI 응답 추가
+    response_message = response.choices[0].message.content
+    st.session_state.messages.append({"role": "assistant", 
+                                      "content": response_message})
+
+    # 사용자 입력 초기화
+    user_input = ""
+
+# 대화 내용 표시 (시스템 메시지 제외)
+for message in st.session_state.messages:
+    if message["role"] != "system":  # 시스템 메시지는 표시하지 않음
+        icon = "👤"  if message["role"] == "user" else "🤖"
+        st.markdown(f"{icon}: {message['content']}")
